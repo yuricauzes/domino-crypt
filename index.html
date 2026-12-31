@@ -30,6 +30,16 @@
     #bar { width: min(64vw, 300px); height: 14px; border-radius: 9px; background: #0009; box-shadow: inset 0 0 0 2px #d9a441; overflow: hidden; }
     #fill { width: 0; height: 100%; border-radius: 9px; background: linear-gradient(#ffe08a, #e09a26); transition: width .25s; }
     #note { margin: 0; min-height: 1.45em; }
+    #choose { gap: 16px; overflow-y: auto; }
+    #choose img { width: min(30vmin, 150px); }
+    #choose h1 { margin: 6px 0 0; font-size: 24px; }
+    #choose button {
+      width: min(86vw, 380px); padding: 15px 18px; border: 2px solid #d9a441; border-radius: 16px; background: #1d1233; color: inherit;
+      font: 400 15px/1.4 system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    #choose button:active { background: #3a2466; }
+    #choose b { display: block; margin-bottom: 4px; font-size: 20px; color: #ffd77a; }
+    #choose p { margin: 0; font-weight: 400; font-size: 14px; opacity: .8; }
     [hidden], #turn { display: none; }
     /* The game is made for an upright phone. Lying on its side the dominoes would be too small for fingers. */
     @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { #turn { display: flex; } }
@@ -42,6 +52,13 @@
     <img src="TemplateData/icon.png" alt="">
     <div id="bar"><div id="fill"></div></div>
     <p id="note">Loading ...</p>
+  </div>
+  <div id="choose" class="cover" hidden>
+    <img src="TemplateData/icon.png" alt="">
+    <h1>Which version?</h1>
+    <button id="newest"><b>New version</b>You and the monster draw from the same 28 dominoes, and every one is unique. Monsters pay action points too.</button>
+    <button id="older"><b>Classic version</b>You draw from your own tile pouch, and the monster has its own dominoes. Ten in the line double every attack.</button>
+    <p>Each version keeps its own saved run.</p>
   </div>
   <div id="turn" class="cover"><p>Please turn your phone upright.</p></div>
 
@@ -88,7 +105,7 @@
         find("bar").hidden = true;
         find("note").textContent = text;
         // The game saves after every move, so nothing is lost. On the home screen there is no button to load a page again.
-        find("loading").onclick = () => location.reload();
+        find("loading").onclick = () => { sessionStorage.setItem("again", "yes"); location.reload(); };
       };
       // While another app is in front, a phone may take the graphics away from the page. Unity would only show black after that.
       find("unity-canvas").addEventListener("webglcontextlost", () => problem("The game has fallen asleep. Tap here to go on."));
@@ -113,14 +130,30 @@
         },
       };
 
-      if (typeof createUnityInstance !== "function") problem("The game could not be loaded. Please check your connection, then tap here.");
-      else createUnityInstance(find("unity-canvas"), config, progress => {
-        find("fill").style.width = 100 * progress + "%";
-        // The last tenth is not a download: the phone unpacks and starts the game.
-        find("note").textContent = progress < 0.9 ? "Loading " + Math.round(progress / 0.9 * 100) + "%" : "Lighting the torches ...";
-      }).then(() => { find("loading").hidden = true; }).catch(reason => {
-        console.error(reason);
-        problem("The game could not start on this device. It needs an up-to-date browser: Safari on iPhones, Chrome on Android phones.");
+      const start = () => {
+        if (typeof createUnityInstance !== "function") problem("The game could not be loaded. Please check your connection, then tap here.");
+        else createUnityInstance(find("unity-canvas"), config, progress => {
+          find("fill").style.width = 100 * progress + "%";
+          // The last tenth is not a download: the phone unpacks and starts the game.
+          find("note").textContent = progress < 0.9 ? "Loading " + Math.round(progress / 0.9 * 100) + "%" : "Lighting the torches ...";
+        }).then(() => { find("loading").hidden = true; }).catch(reason => {
+          console.error(reason);
+          problem("The game could not start on this device. It needs an up-to-date browser: Safari on iPhones, Chrome on Android phones.");
+        });
+      };
+
+      // On the public page an older version of the game lies in the folder "classic", and the players choose. Everywhere else the game
+      // simply starts. Browsers keep the saved games of the two folders apart.
+      const older = "classic/index.html";
+      const again = sessionStorage.getItem("again");
+      sessionStorage.removeItem("again");
+      const wait = new AbortController();
+      setTimeout(() => wait.abort(), 5000);
+      (again ? Promise.resolve(false) : fetch(older, { signal: wait.signal }).then(answer => answer.ok, () => false)).then(both => {
+        if (!both) { start(); return; }
+        find("choose").hidden = false;
+        find("newest").onclick = () => { find("choose").hidden = true; start(); };
+        find("older").onclick = () => { location.href = older; };
       });
     }
   </script>
